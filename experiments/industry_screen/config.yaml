@@ -1,0 +1,51 @@
+name: industry_screen
+description: |
+  The ordered factor-regression protocol of real_data_factors, run over the
+  whole 49-portfolio universe instead of the single Financial industry, to
+  establish where the published negative result sits in the distribution. The
+  screen partitions the universe on quantile-based OLS-residual descriptors
+  before any windowed fit; the thresholds are frozen in PREREGISTRATION.md and
+  calibrated on the five simulated error laws of revision_mc alone.
+
+source_urls:
+  factors: https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp/F-F_Research_Data_Factors_daily_CSV.zip
+  industries: https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp/49_Industry_Portfolios_Daily_CSV.zip
+
+data_file: data.csv
+source_file: source.json
+start_date: 2010-01-01
+end_date: 2026-06-30
+factors: [Mkt-RF, SMB, HML]
+published_industry: Fin
+primary_estimator: wpmm3_gaussian
+baseline_estimator: wpmm1_gaussian
+window: gaussian
+scale_mult: 1.0
+
+cv:
+  initial_train_years: 5
+  min_train_observations: 250
+  min_test_observations: 20
+
+# Frozen in PREREGISTRATION.md. Calibrated on the five revision_mc error laws;
+# not revisited after the industry descriptors were computed.
+screen:
+  max_core: 2.20
+  max_abs_bowley: 0.10
+  max_abs_tail_sym: 0.15
+  gaussian_core_reference: 1.900
+
+block_bootstrap:
+  block_length: 20
+  n_boot: 2000
+  seed: 2026082603
+  level: 0.95
+
+acceptance:
+  # The run is a mapping exercise, not a superiority claim. It passes when the
+  # protocol reproduces the published Fin number, covers the whole universe, and
+  # returns a dependence-aware interval - whatever sign that interval carries.
+  reproduce_published_fin_difference: 0.001857
+  reproduce_tolerance: 1.0e-6
+  min_industries: 49
+  min_pooled_dates: 2889

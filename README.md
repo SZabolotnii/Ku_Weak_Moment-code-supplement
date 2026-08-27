@@ -90,8 +90,16 @@ tests/                 # pytest suite
 Lean/                  # Lean 4 verified deterministic backbone
 ```
 
-The four experiments the paper cites are `revision_mc` (the ten-cell paired
-Monte Carlo), `real_data_engel`, `real_data_factors` and `real_data_phones`.
+The five experiments the paper cites are `revision_mc` (the ten-cell paired
+Monte Carlo), `real_data_engel`, `real_data_factors`, `real_data_phones` and
+`industry_screen`. The last runs `real_data_factors`' protocol over all 49
+industry portfolios instead of the one the paper reports, because a single
+portfolio cannot say whether its verdict belongs to the estimator or to its own
+residual law; it turns out the reported portfolio ranks 47th of 49. Its
+thresholds and both of its predictions are frozen in its own
+`PREREGISTRATION.md`, written before any fit outside that portfolio, and both
+predictions failed --- `verify.py` prints them as failures rather than quietly
+dropping them.
 The others are supporting or referee-driven studies kept for transparency:
 `modern_baselines` (adaptive Huber and Catoni, seed-matched),
 `adversarial_leverage` (where redescending scores break against high-breakdown
@@ -139,16 +147,19 @@ python -m pytest tests/ -v      # 57 tests
 ### Data
 
 `real_data_engel` and `real_data_phones` ship their data files: both are small,
-long-standing public benchmarks. **`real_data_factors` does not.** Its inputs
-are daily files from the Kenneth R. French data library, which this repository
-does not redistribute; run
+long-standing public benchmarks. **`real_data_factors` and `industry_screen`
+do not.** Their inputs are daily files from the Kenneth R. French data library,
+which this repository does not redistribute; run
 
 ```bash
 python experiments/real_data_factors/fetch_data.py
+python experiments/industry_screen/fetch_data.py
 ```
 
-which downloads them and checks them against the SHA-256 digests, byte counts
-and timestamps recorded in `experiments/real_data_factors/source.json`.
+which download them and check them against the SHA-256 digests, byte counts and
+timestamps recorded in each experiment's `source.json`. Both read the same two
+archives and share the same parser, so a column extracted by one and a column
+extracted by the other cannot disagree.
 
 ### Monte Carlo discipline
 

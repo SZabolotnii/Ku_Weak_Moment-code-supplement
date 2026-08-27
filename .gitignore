@@ -11,9 +11,10 @@ experiments/*/results/
 experiments/*/figures/
 
 # Kenneth R. French data-library inputs are NOT redistributed here.
-# Fetch them with experiments/real_data_factors/fetch_data.py, which verifies
-# them against the digests in that experiment's source.json.
+# Fetch them with each experiment's own fetch_data.py, which verifies what it
+# downloads against the digests in that experiment's source.json.
 experiments/real_data_factors/data.csv
+experiments/industry_screen/data.csv
 
 # Lean build cache (rebuild with `lake build`; do NOT commit)
 .lake/
