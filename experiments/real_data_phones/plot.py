@@ -22,6 +22,19 @@ import yaml
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "src"))
 
+# Springer asks for 8-12 pt lettering at final size; the sn-jnl text width is
+# 372 pt = 5.15 in, so a figure authored 7 in wide and set at 0.94\textwidth is
+# scaled by about 0.69 and 12 pt in the source lands at roughly 8.3 pt on the
+# page. The same sizes are used in all four cited experiments.
+plt.rcParams.update({
+    "font.size": 12,
+    "axes.titlesize": 12,
+    "axes.labelsize": 12,
+    "legend.fontsize": 11,
+    "xtick.labelsize": 12,
+    "ytick.labelsize": 12,
+})
+
 RESULTS = Path(__file__).parent / "results"
 FIGS = Path(__file__).parent / "figures"
 FIGS.mkdir(exist_ok=True)
@@ -52,7 +65,7 @@ def main() -> None:
     grid = np.linspace(xc.min(), xc.max(), 100)
     line = lambda b: b[0] + b[1] * grid
 
-    fig, (axL, axR) = plt.subplots(1, 2, figsize=(11.0, 4.6))
+    fig, (axL, axR) = plt.subplots(1, 2, figsize=(7.0, 3.4))
 
     axL.scatter(year[~known], calls[~known], c="tab:blue", s=36,
                 label="clean years", zorder=3)
@@ -66,8 +79,10 @@ def main() -> None:
              label=f"MM-estimator (slope {b_mm[1]:.2f})")
     axL.set_xlabel("year (19xx)")
     axL.set_ylabel("phone calls (millions)")
-    axL.set_title("Belgium telephone calls (Rousseeuw & Leroy 1987)")
-    axL.legend(fontsize=8, loc="upper left")
+    # Springer artwork rule: no titles or captions inside the illustration;
+    # figure parts are denoted by lowercase letters and named in the caption.
+    axL.set_title("(a)", loc="left")
+    axL.legend(fontsize=9, loc="upper left")
 
     rr = resid.resid_wpmm1.to_numpy(float)
     colors = np.where(known, "tab:red", "tab:blue")
@@ -75,7 +90,7 @@ def main() -> None:
     axR.axhline(0, color="black", lw=0.8)
     axR.set_xlabel("year (19xx)")
     axR.set_ylabel("weak-PMM-1 residual (millions)")
-    axR.set_title("Residuals isolate the contaminated block")
+    axR.set_title("(b)", loc="left")
 
     fig.tight_layout()
     out = FIGS / "phones_real_data.png"

@@ -9,6 +9,19 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import pandas as pd
 
+# Springer asks for 8-12 pt lettering at final size; the sn-jnl text width is
+# 372 pt = 5.15 in, so a figure authored 7 in wide and set at 0.94\textwidth is
+# scaled by about 0.69 and 12 pt in the source lands at roughly 8.3 pt on the
+# page. The same sizes are used in all four cited experiments.
+plt.rcParams.update({
+    "font.size": 12,
+    "axes.titlesize": 12,
+    "axes.labelsize": 12,
+    "legend.fontsize": 11,
+    "xtick.labelsize": 12,
+    "ytick.labelsize": 12,
+})
+
 
 def main(root: Path) -> None:
     results = root / "results"
@@ -17,7 +30,7 @@ def main(root: Path) -> None:
     folds = pd.read_csv(results / "cv_folds.csv")
     paired = pd.read_csv(results / "paired_block_comparisons.csv")
 
-    fig, axes = plt.subplots(1, 2, figsize=(10.5, 4.0))
+    fig, axes = plt.subplots(1, 2, figsize=(7.0, 3.2))
 
     # Left panel: paired differences, not levels. The six MAE levels agree to
     # three decimals, so a bar chart of them is a row of identical bars and
@@ -37,6 +50,9 @@ def main(root: Path) -> None:
     axes[0].invert_yaxis()
     axes[0].set_xlabel("paired MAE difference, WPMM3 minus baseline")
     axes[0].grid(axis="x", alpha=0.25)
+    # Springer artwork rule: figure parts are denoted by lowercase letters and
+    # named in the caption, not by a title inside the illustration.
+    axes[0].set_title("(a)", loc="left")
 
     for estimator in ["ols", "huber", "wpmm1_gaussian", "wpmm3_gaussian"]:
         subset = folds[folds.estimator == estimator].sort_values("test_year")
@@ -44,7 +60,8 @@ def main(root: Path) -> None:
     axes[1].set_xlabel("test year")
     axes[1].set_ylabel("MAE")
     axes[1].grid(alpha=0.25)
-    axes[1].legend(fontsize=8)
+    axes[1].legend()
+    axes[1].set_title("(b)", loc="left")
     fig.tight_layout()
     output = figures / "factor_regression_oos.png"
     fig.savefig(output, dpi=180, bbox_inches="tight")
