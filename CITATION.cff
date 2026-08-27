@@ -1,6 +1,6 @@
 cff-version: 1.2.0
 message: "If you use this software, please cite the paper and this supplement."
-title: "Weak-Moment Stochastic-Polynomial Estimators — Code Supplement"
+title: "Godambe-Optimal Weak-Moment Probes — Code Supplement"
 authors:
   - family-names: Zabolotnii
     given-names: Serhii
@@ -9,7 +9,7 @@ repository-code: "https://github.com/SZabolotnii/Ku_Weak_Moment-code-supplement"
 year: 2026
 preferred-citation:
   type: article
-  title: "Weak-Moment Stochastic-Polynomial Estimators for Likelihood-Free Heavy-Tailed Regression"
+  title: "Godambe-Optimal Weak-Moment Probes for Linear Regression under Symmetric Heavy-Tailed Errors"
   authors:
     - family-names: Zabolotnii
       given-names: Serhii

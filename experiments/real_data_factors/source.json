@@ -1,0 +1,23 @@
+{
+  "construction": "Fin value-weighted return minus RF on matched dates",
+  "data_sha256": "5b7adbf8dd3c85aa377865f875bd85c50e47dbbdc946b2e408882647714897c0",
+  "factor_archive": {
+    "bytes": 177852,
+    "etag": "\"f196b0ac7c23dd1:0\"",
+    "last_modified": "Mon, 03 Aug 2026 19:17:07 GMT",
+    "sha256": "39f9ae1d0e9f575024bc23145980ac270cea508fb67e592578b3f4d65f36d006",
+    "url": "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp/F-F_Research_Data_Factors_daily_CSV.zip"
+  },
+  "first_date": "2010-01-04",
+  "industry_archive": {
+    "bytes": 4189514,
+    "etag": "\"e5c093b77c23dd1:0\"",
+    "last_modified": "Mon, 03 Aug 2026 19:17:25 GMT",
+    "sha256": "9b368230566fbf636b64b7a766a74b9a94a15dda5bb9101ff141670526dc1a34",
+    "url": "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp/49_Industry_Portfolios_Daily_CSV.zip"
+  },
+  "last_date": "2026-06-30",
+  "n_observations": 4147,
+  "retrieved_at_utc": "2026-08-26T20:21:15.769531+00:00",
+  "units": "daily percent returns"
+}

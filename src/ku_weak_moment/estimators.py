@@ -26,6 +26,7 @@ from typing import Callable, Optional
 import numpy as np
 from scipy.optimize import least_squares, minimize, root
 
+from ku_weak_moment.godambe import fixed_law_probe_system
 from ku_weak_moment.windows import get_window, get_window_deriv, robust_scale_mad
 
 
@@ -483,33 +484,75 @@ def weak_pmm2_regression(x: np.ndarray, y: np.ndarray, window: str, scale: float
 
 # ---------- degree-3 weak PMM (Kunchenko PMM-3, odd cubic, kurtosis-coupled) ----------
 
-# Threshold on |m4 - 3 m2^2|: below this the windowed residual distribution is
-# effectively mesokurtic (Gaussian-like), kappa -> inf, and PMM-3 reduces to the
-# degree-1 weak PMM (linear score dominates). We then fall back to degree-1.
-_PMM3_MESO_TOL = 1e-3
+# Relative threshold for the fixed-law normal-system denominator
+# |M4*B1 - M2*B3|.  This is not a mesokurtic condition: for a non-constant
+# window, the cubic probe can remain informative under Gaussian residuals.
+_PMM3_NORMAL_SYSTEM_TOL = 1e-3
 
 
-def _weak_pmm3_kappa(r: np.ndarray, w: np.ndarray) -> tuple[float, float, float]:
-    """Windowed PMM-3 kappa coefficient from residual moments.
+def _weak_pmm3_kappa(
+    r: np.ndarray, window: str, scale: float
+) -> tuple[float, float, float, float]:
+    """Godambe-optimal PMM-3 coupling coefficient for the FIXED-LAW estimator.
 
-    kappa^w = (m_6^w - 3 m_4^w m_2^w) / (m_4^w - 3 (m_2^w)^2),
-    computed from windowed CENTRAL moments. Returns (kappa, m2, denom).
-    When |denom| is tiny the distribution is mesokurtic; caller falls back
-    to degree-1.
+    The implemented score is psi(r) = w(r) (kappa r - r^3), i.e. the
+    combination kappa*q_1 - q_3 of the odd probes q_j(r) = w(r) r^j, with the
+    window re-evaluated at the current residual. The variance-optimal direction
+    over span{q_1, q_3} solves the normal system F K = B with
+
+        F_jk = E[q_j q_k] = M_{j+k},          M_j = E[w^2 r^j],
+        B_j  = E[q_j'(r)] = E[w'(r) r^j + j w(r) r^{j-1}],
+
+    and the family's coefficient is kappa = -K_1/K_3. Via the adjugate this is
+
+        kappa = (M_6 B_1 - M_4 B_3) / (M_4 B_1 - M_2 B_3).
+
+    Note where the two corrections enter: F carries w SQUARED (the square lands
+    on the window, not on the measure), and B carries w' -- which does NOT
+    vanish by symmetry, since w' is odd and r^j is odd for odd j, so w' r^j is
+    even. Substituting B_1 -> 1, B_3 -> 3 m_2^w and M_j -> m_j^w recovers the
+    windowed-law expression (m_6^w - 3 m_2^w m_4^w)/(m_4^w - 3 (m_2^w)^2), which
+    is the special case obtained by absorbing w into the measure and dropping
+    w'. See docs/reports/2026-08-01_prop_kappa_w_prime_defect.md.
+
+    The same coefficient is optimal for the regression case: with design
+    independent of the residual, the sandwich factorises as
+    E[xx^T]^{-1} E[w^2 q^2] / (E[w'q + w q'])^2, so the design cancels from the
+    scalar being minimised.
+
+    Returns (kappa, m2, denom, cond_F) where m2 is the windowed central second
+    moment (kept for diagnostics), denom is the normal-system denominator, and
+    cond_F is the probe Gram condition number. When
+    |denom| is negligible against its own terms, the empirical normal system
+    cannot identify a stable cubic direction and the caller falls back to
+    degree-1.
     """
-    sw = float(w.sum())
-    if sw <= 0:
-        return float("nan"), 0.0, 0.0
-    m1 = float((w * r).sum() / sw)
-    c = r - m1
-    m2 = float((w * c ** 2).sum() / sw)
-    m4 = float((w * c ** 4).sum() / sw)
-    m6 = float((w * c ** 6).sum() / sw)
-    denom = m4 - 3.0 * m2 ** 2
-    if abs(denom) < _PMM3_MESO_TOL * max(m2 ** 2, 1e-12):
-        return float("inf"), m2, denom
-    kappa = (m6 - 3.0 * m4 * m2) / denom
-    return kappa, m2, denom
+    try:
+        system = fixed_law_probe_system(r, window, scale, degrees=(1, 3))
+    except ValueError:
+        return float("nan"), 0.0, 0.0, float("inf")
+
+    w_fn = get_window(window)
+    c = np.asarray(r, dtype=float) - system.center
+    w = w_fn(c, scale)
+    swc = float(w.sum())
+    if swc <= 0 or not np.isfinite(swc):
+        return float("nan"), 0.0, 0.0, system.condition_number
+
+    m2 = float((w * c ** 2).sum() / swc)          # windowed central 2nd moment
+
+    M2, M4, M6 = system.F[0, 0], system.F[0, 1], system.F[1, 1]
+    B1, B3 = system.B
+
+    num = M6 * B1 - M4 * B3
+    denom = M4 * B1 - M2 * B3
+    gauge = abs(M4 * B1) + abs(M2 * B3)
+    if not np.isfinite(denom) or abs(denom) < _PMM3_NORMAL_SYSTEM_TOL * max(gauge, 1e-300):
+        return float("inf"), m2, denom, system.condition_number
+    kappa = num / denom
+    if not np.isfinite(kappa):
+        return float("inf"), m2, denom, system.condition_number
+    return kappa, m2, denom, system.condition_number
 
 
 def weak_pmm3_location(y: np.ndarray, window: str, scale: float,
@@ -517,17 +560,18 @@ def weak_pmm3_location(y: np.ndarray, window: str, scale: float,
     """Degree-3 weak PMM for location (Kunchenko PMM-3, odd cubic score).
 
     Solves the EXACT estimating equation
-        g(mu) = sum_i w(r_i) [kappa^w r_i - r_i^3] / sum_i w(r_i) = 0,
-    r_i = y_i - mu, weights windowed at current mu, kappa^w frozen from the
+        g(mu) = sum_i w(r_i) [kappa* r_i - r_i^3] / sum_i w(r_i) = 0,
+    r_i = y_i - mu, weights windowed at current mu, kappa* frozen from the
     initial (median) residuals. This is the symmetric-error analog: the score
     is ODD, so it stays valid for symmetric noise (where degree-2 is useless),
     and the cubic term couples to windowed kurtosis gamma_4^w.
 
     Requires a fast-decaying window (gaussian / tukey_compact / hann_value) so
     that the windowed sixth moment m_6^w is finite and stable; cauchy_like is
-    too heavy-tailed for a stable kappa^w under Cauchy residuals.
+    too heavy-tailed for a stable cubic fixed-law normal system under Cauchy
+    residuals.
 
-    When the windowed residual distribution is mesokurtic (kappa^w -> inf),
+    When the empirical normal-system denominator is numerically degenerate,
     falls back to the degree-1 weak PMM (weighted mean).
     """
     w_fn = get_window(window)
@@ -539,12 +583,17 @@ def weak_pmm3_location(y: np.ndarray, window: str, scale: float,
     if float(w0.sum()) <= 0:
         return Estimate(beta_hat=np.array([mu_init]), success=False, n_iter=0,
                         window_family=window, window_scale=float(scale))
-    kappa, m2_0, denom0 = _weak_pmm3_kappa(r0, w0)
+    kappa, m2_0, denom0, cond0 = _weak_pmm3_kappa(r0, window, scale)
 
     if not np.isfinite(kappa):
         est = weak_pmm_location(y, window, scale, mu0=mu_init)
-        est.diagnostics = {"reduced_to_degree1": True, "kappa_w": float("inf"),
-                           "m2_w_init": float(m2_0)}
+        est.diagnostics = {"reduced_to_degree1": True,
+                           "fallback_reason": "normal_system_degenerate",
+                           "theory_mode": "fixed_law",
+                           "kappa_star": float("inf"),
+                           "m2_w_init": float(m2_0),
+                           "normal_system_denom_init": float(denom0),
+                           "probe_condition_number": float(cond0)}
         return est
 
     def score(mu_arr: np.ndarray) -> np.ndarray:
@@ -575,15 +624,20 @@ def weak_pmm3_location(y: np.ndarray, window: str, scale: float,
     sol = root(score, np.array([mu_init]), jac=jac, method="hybr",
                options={"xtol": 1e-10, "maxfev": 2000})
     mu = float(sol.x[0])
-    score_norm = float(abs(score(np.array([mu]))[0]))
+    score_norm_raw = float(abs(score(np.array([mu]))[0]))
+    score_norm = score_norm_raw / max(float(scale) ** 3, 1e-300)
     success = bool(sol.success) and score_norm < _SCORE_TOL
     return Estimate(beta_hat=np.array([mu]), success=success,
                     objective_value=float(m2_0),
                     n_iter=int(sol.nfev) if hasattr(sol, "nfev") else 0,
                     window_family=window, window_scale=float(scale),
-                    diagnostics={"kappa_w": float(kappa), "m2_w_init": float(m2_0),
-                                 "denom_w_init": float(denom0),
+                    diagnostics={"theory_mode": "fixed_law",
+                                 "kappa_star": float(kappa),
+                                 "m2_w_init": float(m2_0),
+                                 "normal_system_denom_init": float(denom0),
+                                 "probe_condition_number": float(cond0),
                                  "score_norm": score_norm,
+                                 "score_norm_raw": score_norm_raw,
                                  "reduced_to_degree1": False})
 
 
@@ -592,9 +646,10 @@ def weak_pmm3_regression(x: np.ndarray, y: np.ndarray, window: str, scale: float
     """Degree-3 weak PMM for linear regression (odd cubic, kurtosis-coupled).
 
     Solves the EXACT estimating equation
-        g(beta) = X^T [ w(r) (kappa^w r - r^3) ] / sum w(r) = 0,
-    with kappa^w frozen from initial (LAD) residuals and an analytic Jacobian
-    (including w'(r)). Falls back to degree-1 weak PMM when mesokurtic.
+        g(beta) = X^T [ w(r) (kappa* r - r^3) ] / sum w(r) = 0,
+    with fixed-law kappa* frozen from initial (LAD) residuals and an analytic
+    Jacobian (including w'(r)). Falls back to degree-1 weak PMM only when the
+    empirical normal system is numerically degenerate.
     """
     if beta0 is None:
         beta0 = lad_regression(x, y).beta_hat
@@ -608,12 +663,17 @@ def weak_pmm3_regression(x: np.ndarray, y: np.ndarray, window: str, scale: float
     if float(w0.sum()) <= 0:
         return Estimate(beta_hat=beta0, success=False, n_iter=0,
                         window_family=window, window_scale=float(scale))
-    kappa, m2_0, denom0 = _weak_pmm3_kappa(r0, w0)
+    kappa, m2_0, denom0, cond0 = _weak_pmm3_kappa(r0, window, scale)
 
     if not np.isfinite(kappa):
         est = weak_pmm_regression(x, y, window, scale, beta0=beta0)
-        est.diagnostics = {"reduced_to_degree1": True, "kappa_w": float("inf"),
-                           "m2_w_init": float(m2_0)}
+        est.diagnostics = {"reduced_to_degree1": True,
+                           "fallback_reason": "normal_system_degenerate",
+                           "theory_mode": "fixed_law",
+                           "kappa_star": float("inf"),
+                           "m2_w_init": float(m2_0),
+                           "normal_system_denom_init": float(denom0),
+                           "probe_condition_number": float(cond0)}
         return est
 
     def score(beta: np.ndarray) -> np.ndarray:
@@ -642,14 +702,19 @@ def weak_pmm3_regression(x: np.ndarray, y: np.ndarray, window: str, scale: float
     sol = root(score, beta0, jac=jac, method="hybr",
                options={"xtol": 1e-10, "maxfev": 4000})
     beta = sol.x
-    score_norm = float(np.linalg.norm(score(beta)))
+    score_norm_raw = float(np.linalg.norm(score(beta)))
+    score_norm = score_norm_raw / max(float(scale) ** 3, 1e-300)
     success = bool(sol.success) and score_norm < _SCORE_TOL
     return Estimate(beta_hat=beta, success=success, objective_value=float(m2_0),
                     n_iter=int(sol.nfev) if hasattr(sol, "nfev") else 0,
                     window_family=window, window_scale=float(scale),
-                    diagnostics={"kappa_w": float(kappa), "m2_w_init": float(m2_0),
-                                 "denom_w_init": float(denom0),
+                    diagnostics={"theory_mode": "fixed_law",
+                                 "kappa_star": float(kappa),
+                                 "m2_w_init": float(m2_0),
+                                 "normal_system_denom_init": float(denom0),
+                                 "probe_condition_number": float(cond0),
                                  "score_norm": score_norm,
+                                 "score_norm_raw": score_norm_raw,
                                  "reduced_to_degree1": False})
 
 

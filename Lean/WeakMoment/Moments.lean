@@ -18,6 +18,6 @@ theorem weak_moment_integrable (f : SchwartzMap ℝ ℝ) (j : ℕ) :
   refine (SchwartzMap.integrable_pow_mul (μ := volume) f j).mono'
     (((continuous_pow j).mul f.continuous).aestronglyMeasurable) ?_
   filter_upwards with x
-  simp [Real.norm_eq_abs, abs_mul, abs_pow]
+  simp [Real.norm_eq_abs]
 
 end WeakMoment

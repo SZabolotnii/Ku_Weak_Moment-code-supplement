@@ -10,6 +10,11 @@ __pycache__/
 experiments/*/results/
 experiments/*/figures/
 
+# Kenneth R. French data-library inputs are NOT redistributed here.
+# Fetch them with experiments/real_data_factors/fetch_data.py, which verifies
+# them against the digests in that experiment's source.json.
+experiments/real_data_factors/data.csv
+
 # Lean build cache (rebuild with `lake build`; do NOT commit)
 .lake/
 *.olean

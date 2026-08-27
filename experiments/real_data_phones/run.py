@@ -30,10 +30,17 @@ from ku_weak_moment.inference import bootstrap_ci, weak_pmm1_sandwich
 from ku_weak_moment.simulation import start_manifest, write_manifest
 from ku_weak_moment.windows import robust_scale_mad
 
-# The degree-1 weak-PMM member used for sandwich/bootstrap inference and as the
-# residual reference: Cauchy-like window at one robust scale (matched MLE form).
-REF_WINDOW = "cauchy_like"
-REF_SCALE_MULT = 1.0
+
+def primary_degree1_settings(config: dict) -> tuple[str, str, float]:
+    """Return the predeclared estimator identity, window, and scale multiplier."""
+    estimator = str(config["primary_degree1"])
+    if not estimator.startswith("wpmm1_"):
+        raise ValueError("primary_degree1 must name a wpmm1_<window> estimator")
+    return (
+        estimator,
+        estimator.removeprefix("wpmm1_"),
+        float(config["primary_scale_mult"]),
+    )
 
 
 def fitted(beta: np.ndarray, x: np.ndarray) -> np.ndarray:
@@ -50,14 +57,18 @@ def flag_outliers(r: np.ndarray, thresh: float = 2.5) -> np.ndarray:
 
 def main(out_dir: Path) -> None:
     cfg = yaml.safe_load((Path(__file__).parent / "config.yaml").read_text())
+    ref_estimator, ref_window, ref_scale_mult = primary_degree1_settings(cfg)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    data = pd.read_csv(Path(__file__).parent / cfg["data_file"])
+    data_path = Path(__file__).parent / cfg["data_file"]
+    data = pd.read_csv(data_path)
     year = data[cfg["predictor"]].to_numpy(float)
     y = data[cfg["response"]].to_numpy(float)
     x = year - year.mean() if cfg.get("center_year", True) else year.copy()
 
-    manifest = start_manifest("real_data_phones", cfg, str(REPO))
+    manifest = start_manifest(
+        "real_data_phones", cfg, str(REPO), input_paths={"data": data_path}
+    )
 
     # Robust scale from a LAD start drives the Cauchy gamma and the window scale.
     b_lad = lad_regression(x, y).beta_hat
@@ -75,6 +86,10 @@ def main(out_dir: Path) -> None:
             "b0_hat": float(b[0]), "b1_hat": float(b[1]),
             "runtime_sec": float(t), "success": bool(est.success),
             "n_iter": int(est.n_iter), "objective_value": float(est.objective_value),
+            "kappa_star": float(est.diagnostics.get("kappa_star", np.nan)),
+            "probe_condition_number": float(
+                est.diagnostics.get("probe_condition_number", np.nan)
+            ),
         })
 
     panel = [
@@ -97,7 +112,7 @@ def main(out_dir: Path) -> None:
         est = fn()
         record(name, fam, sm, est, time.perf_counter() - t0)
 
-    # weak-PMM degree 1 and 3 window/scale sweep
+    # Degree one: all four window families.
     for w in cfg["windows"]:
         for mult in w["scale_mults"]:
             scale = mult * sc
@@ -105,6 +120,12 @@ def main(out_dir: Path) -> None:
             est1 = weak_pmm_regression(x, y, w["family"], scale, beta0=b_lad)
             record(f"wpmm1_{w['family']}", w["family"], float(mult), est1,
                    time.perf_counter() - t0)
+
+    # Degree three: fast-decay windows only. The Cauchy-like window does not
+    # supply a stable sixth-order probe under Cauchy tails.
+    for w in cfg["degree3_windows"]:
+        for mult in w["scale_mults"]:
+            scale = mult * sc
             t0 = time.perf_counter()
             est3 = weak_pmm3_regression(x, y, w["family"], scale, beta0=b_lad)
             record(f"wpmm3_{w['family']}", w["family"], float(mult), est3,
@@ -115,12 +136,12 @@ def main(out_dir: Path) -> None:
     estimates.to_csv(out_dir / "estimates.csv", index=False)
 
     # ---- inference for the reference degree-1 weak-PMM member and OLS/MM ----
-    ref_scale = REF_SCALE_MULT * sc
-    beta_ref, _, se_ref = weak_pmm1_sandwich(x, y, REF_WINDOW, ref_scale)
+    ref_scale = ref_scale_mult * sc
+    beta_ref, _, se_ref = weak_pmm1_sandwich(x, y, ref_window, ref_scale)
 
     def fit_wpmm1(xx, yy):
         b0 = lad_regression(xx, yy).beta_hat
-        return weak_pmm_regression(xx, yy, REF_WINDOW, ref_scale, beta0=b0).beta_hat
+        return weak_pmm_regression(xx, yy, ref_window, ref_scale, beta0=b0).beta_hat
 
     bcfg = cfg["bootstrap"]
     lo_w, hi_w, se_w = bootstrap_ci(x, y, fit_wpmm1, level=bcfg["level"],
@@ -130,10 +151,10 @@ def main(out_dir: Path) -> None:
         level=bcfg["level"], n_boot=bcfg["n_boot"], seed=bcfg["seed"])
 
     inference = pd.DataFrame([
-        {"estimator": f"wpmm1_{REF_WINDOW}", "coef": "intercept",
+        {"estimator": ref_estimator, "coef": "intercept",
          "estimate": float(beta_ref[0]), "sandwich_se": float(se_ref[0]),
          "boot_se": float(se_w[0]), "boot_lo": float(lo_w[0]), "boot_hi": float(hi_w[0])},
-        {"estimator": f"wpmm1_{REF_WINDOW}", "coef": "slope",
+        {"estimator": ref_estimator, "coef": "slope",
          "estimate": float(beta_ref[1]), "sandwich_se": float(se_ref[1]),
          "boot_se": float(se_w[1]), "boot_lo": float(lo_w[1]), "boot_hi": float(hi_w[1])},
         {"estimator": "ols", "coef": "intercept",

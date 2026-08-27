@@ -1,0 +1,34 @@
+name: revision_mc
+description: |
+  Post-correction Monte Carlo for the revision. Every comparison uses one
+  predeclared Gaussian window at one LAD/MAD scale. Degree one and degree three
+  have the same data, initialization, window, scale, and replication seeds.
+  The cubic coefficient is the fixed-law Godambe solution of F K = B.
+
+beta_true: [0.5, 1.0]
+sample_sizes: [256, 1024]
+replications: 5000
+base_seed: 2026082604
+x_design: fixed_grid_-1_1
+window: gaussian
+scale_mult: 1.0
+weak_cf_frequencies: 12
+primary_estimator: wpmm3_gaussian
+
+bootstrap:
+  n_boot: 2000
+  seed: 2026082605
+  level: 0.95
+
+acceptance:
+  max_degree3_to_degree1_mae_ratio: 1.10
+  min_degree3_success_rate: 0.99
+  max_probe_condition_p95: 1.0e8
+  max_degree3_catastrophic_rate: 0.05
+
+regimes:
+  - {name: pure_cauchy, kind: cauchy, gamma: 1.0, oracle: cauchy}
+  - {name: student_t_df3, kind: t, df: 3.0, oracle: t}
+  - {name: student_t_df5, kind: t, df: 5.0, oracle: t}
+  - {name: contaminated_gaussian, kind: contam, eps: 0.10, scale_contam: 10.0, oracle: none}
+  - {name: sym_alpha_stable, kind: alpha_stable, alpha: 1.5, beta: 0.0, oracle: none}

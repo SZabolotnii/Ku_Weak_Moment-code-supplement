@@ -14,3 +14,4 @@ Modules:
 import WeakMoment.Score
 import WeakMoment.Foundations
 import WeakMoment.Moments
+import WeakMoment.Efficiency

@@ -18,12 +18,20 @@ data_file: data.csv
 response: calls
 predictor: year
 center_year: true        # regress on (year - mean(year)) for conditioning
+primary_degree1: wpmm1_gaussian
+primary_degree3: wpmm3_gaussian
+primary_scale_mult: 1.0
 
 known_outlier_years: [64, 65, 66, 67, 68, 69]
 
 windows:
   - {family: gaussian,      scale_mults: [0.5, 1.0, 1.5, 2.0, 3.0, 5.0]}
   - {family: cauchy_like,   scale_mults: [0.5, 1.0, 1.5, 2.0, 3.0, 5.0]}
+  - {family: tukey_compact, scale_mults: [0.5, 1.0, 1.5, 2.0, 3.0, 5.0]}
+  - {family: hann_value,    scale_mults: [0.5, 1.0, 1.5, 2.0, 3.0, 5.0]}
+
+degree3_windows:
+  - {family: gaussian,      scale_mults: [0.5, 1.0, 1.5, 2.0, 3.0, 5.0]}
   - {family: tukey_compact, scale_mults: [0.5, 1.0, 1.5, 2.0, 3.0, 5.0]}
   - {family: hann_value,    scale_mults: [0.5, 1.0, 1.5, 2.0, 3.0, 5.0]}
 

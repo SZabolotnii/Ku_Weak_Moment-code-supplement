@@ -8,6 +8,15 @@ from ku_weak_moment.windows import (
     WINDOW_REGISTRY,
 )
 from ku_weak_moment.moments import weak_moment, weak_central_moment, raw_moment
+from ku_weak_moment.godambe import FixedLawProbeSystem, fixed_law_probe_system
+from ku_weak_moment.linear_model import (
+    huber_linear_model,
+    lad_linear_model,
+    ols_linear_model,
+    tukey_biweight_linear_model,
+    weak_pmm3_linear_model,
+    weak_pmm_linear_model,
+)
 from ku_weak_moment.estimators import (
     cauchy_mle_location,
     tukey_biweight_location,
@@ -42,6 +51,14 @@ __all__ = [
     "weak_moment",
     "weak_central_moment",
     "raw_moment",
+    "FixedLawProbeSystem",
+    "fixed_law_probe_system",
+    "ols_linear_model",
+    "lad_linear_model",
+    "huber_linear_model",
+    "tukey_biweight_linear_model",
+    "weak_pmm_linear_model",
+    "weak_pmm3_linear_model",
     "cauchy_mle_location",
     "tukey_biweight_location",
     "weak_pmm_location",

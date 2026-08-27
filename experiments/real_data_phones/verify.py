@@ -31,6 +31,58 @@ def add_check(report: dict, name: str, passed: bool, **payload) -> None:
         report["failures"].append(item)
 
 
+def degree_specific_gates(
+    estimates: pd.DataFrame,
+    *,
+    primary_degree1: str,
+    primary_degree3: str,
+    primary_scale: float,
+    consensus_slope: float,
+) -> dict:
+    """Evaluate the predeclared members; the scale sweep cannot rescue them."""
+    def selected(name: str) -> pd.Series | None:
+        rows = estimates[
+            (estimates.estimator == name)
+            & np.isclose(estimates.scale_mult, primary_scale, equal_nan=False)
+        ]
+        return None if rows.empty else rows.iloc[0]
+
+    degree1 = selected(primary_degree1)
+    degree3 = selected(primary_degree3)
+    if degree1 is None:
+        degree1_gate = "KILL_MISSING_PRIMARY"
+    elif not bool(degree1.success):
+        degree1_gate = "KILL_CONVERGENCE"
+    elif abs(float(degree1.b1_hat) - consensus_slope) <= 0.25 * abs(consensus_slope):
+        degree1_gate = "PROCEED_VERTICAL_CONTAMINATION"
+    else:
+        degree1_gate = "KILL_DISAGREEMENT"
+
+    if degree3 is None:
+        degree3_gate = "KILL_MISSING_PRIMARY"
+    elif not bool(degree3.success):
+        degree3_gate = "KILL_CONVERGENCE"
+    elif abs(float(degree3.b1_hat) - consensus_slope) <= 0.25 * abs(consensus_slope):
+        degree3_gate = "PROCEED_VERTICAL_CONTAMINATION"
+    else:
+        degree3_gate = "KILL_DISAGREEMENT"
+
+    if degree1_gate.startswith("PROCEED") and not degree3_gate.startswith("PROCEED"):
+        overall = "NARROW_DEGREE1_ONLY"
+    elif degree1_gate.startswith("PROCEED") and degree3_gate.startswith("PROCEED"):
+        overall = "PROCEED_BOTH_DEGREES"
+    else:
+        overall = "KILL_DATASET"
+    return {
+        "degree1_gate": degree1_gate,
+        "degree3_gate": degree3_gate,
+        "overall_verdict": overall,
+        "primary_degree1": primary_degree1,
+        "primary_degree3": primary_degree3,
+        "primary_scale_mult": primary_scale,
+    }
+
+
 def main(results_dir: Path) -> int:
     here = Path(__file__).parent
     cfg = yaml.safe_load((here / "config.yaml").read_text())
@@ -63,6 +115,15 @@ def main(results_dir: Path) -> int:
     add_check(report, "robust_family_agrees", rel_spread <= 0.25,
               consensus_median_slope=med, relative_spread=rel_spread,
               members=consensus_names + ref.estimator.tolist())
+
+    gates = degree_specific_gates(
+        est,
+        primary_degree1=cfg["primary_degree1"],
+        primary_degree3=cfg["primary_degree3"],
+        primary_scale=float(cfg["primary_scale_mult"]),
+        consensus_slope=med,
+    )
+    report.update(gates)
 
     # 3. weak-PMM-1 catches all six known outliers; OLS masks most of them
     known = set(cfg["known_outlier_years"])
@@ -104,6 +165,8 @@ def main(results_dir: Path) -> int:
             plateau_found = True
     add_check(report, "window_scale_plateau", plateau_found, details=plateau_detail)
 
+    # A scientifically negative cubic gate is an allowed characterization
+    # outcome. ``overall_pass`` means the protocol checks completed honestly.
     report["overall_pass"] = bool(not report["failures"])
     report["n_checks"] = len(report["checks"])
     report["n_failures"] = len(report["failures"])

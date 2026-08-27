@@ -286,7 +286,7 @@ def test_wpmm3_solves_exact_score_and_jacobian():
         if not est.success:
             continue
         w_fn = get_window(fam); wp_fn = get_window_deriv(fam)
-        kappa, _, _ = _weak_pmm3_kappa(y - X @ b_lad, w_fn(y - X @ b_lad, scale))
+        kappa, _, _, _ = _weak_pmm3_kappa(y - X @ b_lad, fam, scale)
 
         def score(beta):
             r = y - X @ beta
@@ -370,25 +370,82 @@ def test_wpmm_window_scale_independence_under_symmetric_cauchy():
     assert spread < 0.05  # all windows within 0.05 of each other on plateau
 
 
-def test_kappaW_solves_first_order_condition():
-    """Mirror of Lean `Foundations.foc_kappaW`: the implemented kappa^w is the
-    root of the degree-3 asymptotic-variance first-order condition
-    kappa*(m4 - 3 m2^2) - (m6 - 3 m2 m4) = 0."""
+def test_kappaStar_solves_fixed_law_first_order_condition():
+    """Mirror of Lean `Foundations.foc_kappaStar`: the implemented coefficient
+    is the root of the FIXED-LAW first-order condition
+
+        kappa (M4 B1 - M2 B3) - (M6 B1 - M4 B3) = 0,
+
+    with M_j = E[w^2 r^j] and B_j = E[w' r^j + j w r^(j-1)]. Note F carries
+    w SQUARED and B carries w'; dropping either gives the superseded
+    windowed-law formula (see docs/reports/2026-08-01_prop_kappa_w_prime_defect.md).
+    """
     from ku_weak_moment.estimators import _weak_pmm3_kappa
-    from ku_weak_moment.windows import get_window
+    from ku_weak_moment.windows import get_window, get_window_deriv
     rng = np.random.default_rng(7)
     r = rng.standard_t(4, 4000)
-    w = get_window("gaussian")(r, 1.5)
-    kappa, _, denom = _weak_pmm3_kappa(r, w)
-    assert np.isfinite(kappa) and abs(denom) > 1e-6
+    for fam, scale in (("gaussian", 1.5), ("tukey_compact", 3.0),
+                       ("hann_value", 3.0)):
+        w_fn, wp_fn = get_window(fam), get_window_deriv(fam)
+        kappa, _, denom, _ = _weak_pmm3_kappa(r, fam, scale)
+        assert np.isfinite(kappa), fam
+
+        w0 = w_fn(r, scale)
+        c = r - (w0 * r).sum() / w0.sum()
+        w, wp = w_fn(c, scale), wp_fn(c, scale)
+        n = float(c.size)
+        M = {j: (w ** 2 * c ** j).sum() / n for j in (2, 4, 6)}
+        B1 = (wp * c + w).sum() / n
+        B3 = (wp * c ** 3 + 3.0 * w * c ** 2).sum() / n
+
+        foc = kappa * (M[4] * B1 - M[2] * B3) - (M[6] * B1 - M[4] * B3)
+        gauge = max(abs(M[6] * B1), abs(M[4] * B3), 1.0)
+        assert abs(foc) < 1e-9 * gauge, f"{fam}: FOC residual {foc}"
+        assert abs(denom - (M[4] * B1 - M[2] * B3)) < 1e-9 * gauge, fam
+
+
+def test_kappa_differs_from_superseded_windowed_law_formula():
+    """Regression guard: the fixed-law coefficient must NOT coincide with the
+    published windowed-law expression, which omits w' and squares the measure
+    instead of the window. If these ever agree, the w'-carrying path has been
+    silently lost again -- exactly the failure this fix repairs."""
+    from ku_weak_moment.estimators import _weak_pmm3_kappa
+    from ku_weak_moment.windows import get_window, get_window_deriv
+    rng = np.random.default_rng(7)
+    r = rng.standard_t(4, 200_000)
+    w_fn, wp_fn = get_window("gaussian"), get_window_deriv("gaussian")
+    scale = 1.0                      # narrow window: the w' term bites hardest
+    kappa, _, _, _ = _weak_pmm3_kappa(r, "gaussian", scale)
+
+    w = w_fn(r, scale)
     sw = w.sum()
-    m1 = (w * r).sum() / sw
-    c = r - m1
+    c = r - (w * r).sum() / sw
     m2 = (w * c ** 2).sum() / sw
     m4 = (w * c ** 4).sum() / sw
     m6 = (w * c ** 6).sum() / sw
-    foc = kappa * (m4 - 3.0 * m2 ** 2) - (m6 - 3.0 * m2 * m4)
-    assert abs(foc) < 1e-6 * max(abs(m6), 1.0), f"FOC residual {foc}"
+    kappa_old = (m6 - 3.0 * m2 * m4) / (m4 - 3.0 * m2 ** 2)
+    assert abs(kappa - kappa_old) > 0.1 * abs(kappa_old), (
+        f"fixed-law kappa {kappa} indistinguishable from windowed-law "
+        f"{kappa_old}; the w' term has gone missing"
+    )
+
+
+def test_wpmm3_diagnostics_identify_fixed_law_kappa_star():
+    """Downstream manifests must not relabel κ* as the old windowed-law κw."""
+    from ku_weak_moment.estimators import weak_pmm3_location
+    from ku_weak_moment.windows import robust_scale_mad
+
+    rng = np.random.default_rng(118)
+    y = rng.standard_t(4, 2000)
+    scale = 1.5 * robust_scale_mad(y - np.median(y))
+
+    diagnostics = weak_pmm3_location(y, "gaussian", scale).diagnostics
+
+    assert diagnostics["theory_mode"] == "fixed_law"
+    assert np.isfinite(diagnostics["kappa_star"])
+    assert np.isfinite(diagnostics["probe_condition_number"])
+    assert diagnostics["probe_condition_number"] >= 1.0
+    assert "kappa_w" not in diagnostics
 
 
 def test_cf_score_bounded_and_odd():

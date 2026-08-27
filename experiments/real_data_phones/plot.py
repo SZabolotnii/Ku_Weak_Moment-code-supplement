@@ -1,7 +1,7 @@
 """Figure for the Belgium telephone-calls real-data illustration.
 
 Left panel: the scatter with the OLS line dragged up by the 1964-1969 outlier
-block versus the weak-PMM-1 (Cauchy-window) and MM-estimator fits through the
+block versus the predeclared weak-PMM-1 and MM-estimator fits through the
 clean trend, with flagged years highlighted. Right panel: weak-PMM-1 residuals,
 showing the contaminated block isolated at large positive residuals.
 """
@@ -17,6 +17,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+import yaml
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "src"))
@@ -29,6 +30,7 @@ FIGS.mkdir(exist_ok=True)
 def main() -> None:
     est = pd.read_csv(RESULTS / "estimates.csv")
     resid = pd.read_csv(RESULTS / "residuals.csv")
+    cfg = yaml.safe_load((Path(__file__).parent / "config.yaml").read_text())
 
     def beta(name):
         r = est[est.estimator == name].iloc[0]
@@ -41,7 +43,10 @@ def main() -> None:
 
     b_ols = beta("ols")
     b_mm = beta("mm_estimator")
-    wref = est[(est.estimator == "wpmm1_cauchy_like") & (est.scale_mult == 1.0)].iloc[0]
+    wref = est[
+        (est.estimator == cfg["primary_degree1"])
+        & np.isclose(est.scale_mult, float(cfg["primary_scale_mult"]))
+    ].iloc[0]
     b_w = (float(wref.b0_hat), float(wref.b1_hat))
 
     grid = np.linspace(xc.min(), xc.max(), 100)
