@@ -1,5 +1,7 @@
 # Godambe-Optimal Weak-Moment Probes — Code Supplement
 
+[![Lean](https://github.com/SZabolotnii/Ku_Weak_Moment-code-supplement/actions/workflows/lean.yml/badge.svg)](https://github.com/SZabolotnii/Ku_Weak_Moment-code-supplement/actions/workflows/lean.yml)
+
 Reproducibility code for the paper
 
 > **Godambe-Optimal Weak-Moment Probes for Linear Regression under Symmetric
